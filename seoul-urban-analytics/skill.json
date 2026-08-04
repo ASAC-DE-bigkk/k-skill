@@ -1,0 +1,9 @@
+{
+  "name": "seoul-urban-analytics",
+  "description": "ASK 서울의 Weather, Traffic, Citydata, Commerce, Culture, Transit 데이터 제품 6개를 하나의 읽기 전용 카탈로그로 탐색하고 제한 조회한다. 현재는 synthetic fixture 전용이며 운영 결과로 해석하지 않는다.",
+  "profiles": [
+    "vault",
+    "lookup"
+  ],
+  "frontmatter": "name: seoul-urban-analytics\ndescription: ASK 서울의 Weather, Traffic, Citydata, Commerce, Culture, Transit 데이터 제품 6개를 하나의 읽기 전용 카탈로그로 탐색하고 제한 조회한다. 현재는 synthetic fixture 전용이며 운영 결과로 해석하지 않는다.\nlicense: MIT\nmetadata:\n  category: public-data\n  locale: ko-KR\n  phase: fixture-first"
+}

@@ -1,0 +1,97 @@
+{
+  "schema_version": "fixture-v1",
+  "publication_id": "synthetic-seoul-urban-analytics-v1",
+  "synthetic": true,
+  "products": {
+    "weather_place_forecast_change_daily": {
+      "domain": "Weather",
+      "title": "장소별 일 예보 발표 변화",
+      "question": "장소별 예보가 직전 발표와 어떻게 달라졌는가?",
+      "source_table": "gold_weather_place_forecast_change_daily",
+      "registration_ready": false,
+      "primary_key": ["product_row_id"],
+      "time_axis": "latest_issued_at",
+      "allowed_filters": ["place_id", "forecast_date", "change_state"],
+      "columns": ["product_row_id", "place_id", "place_name", "forecast_date", "latest_issued_at", "change_state", "min_temp_change_c", "max_temp_change_c", "max_precip_prob_change_pct"],
+      "rows": [
+        {"product_row_id": "fixture-weather-001", "place_id": "fixture-place-a", "place_name": "가상 장소 A", "forecast_date": "2099-01-02", "latest_issued_at": "2099-01-01T14:00:00+09:00", "change_state": "changed", "min_temp_change_c": -1.0, "max_temp_change_c": 0.5, "max_precip_prob_change_pct": 20.0},
+        {"product_row_id": "fixture-weather-002", "place_id": "fixture-place-b", "place_name": "가상 장소 B", "forecast_date": "2099-01-02", "latest_issued_at": "2099-01-01T14:00:00+09:00", "change_state": "unchanged", "min_temp_change_c": 0.0, "max_temp_change_c": 0.0, "max_precip_prob_change_pct": 0.0}
+      ]
+    },
+    "traffic_incident_x_weather_current_hourly": {
+      "domain": "Traffic",
+      "title": "행정동별 돌발과 날씨 맥락",
+      "question": "돌발 관측 당시 이용 가능했던 날씨 맥락은 무엇인가?",
+      "source_table": "gold_traffic_incident_x_weather_current_hourly",
+      "registration_ready": false,
+      "primary_key": ["product_row_id"],
+      "time_axis": "hour_at",
+      "allowed_filters": ["admin_dong_code", "hour_at", "has_incident", "quality_state"],
+      "columns": ["product_row_id", "admin_dong_code", "admin_dong", "gu_code", "gu", "hour_at", "incident_count", "has_incident", "quality_state", "weather_category_coverage_count", "tmp_value_num", "pop_value_num"],
+      "rows": [
+        {"product_row_id": "fixture-traffic-001", "admin_dong_code": "0000000001", "admin_dong": "가상동 A", "gu_code": "00001", "gu": "가상구", "hour_at": "2099-01-01T10:00:00+09:00", "incident_count": 1, "has_incident": 1, "quality_state": "complete", "weather_category_coverage_count": 6, "tmp_value_num": 3.0, "pop_value_num": 40.0},
+        {"product_row_id": "fixture-traffic-002", "admin_dong_code": "0000000002", "admin_dong": "가상동 B", "gu_code": "00001", "gu": "가상구", "hour_at": "2099-01-01T10:00:00+09:00", "incident_count": 0, "has_incident": 0, "quality_state": "complete_zero", "weather_category_coverage_count": 6, "tmp_value_num": 2.0, "pop_value_num": 20.0}
+      ]
+    },
+    "citydata_purchasing_power_daily": {
+      "domain": "Citydata",
+      "title": "장소별 일간 구매력 지표",
+      "question": "장소별 유동인구 대비 소비 전환 proxy는 어떻게 다른가?",
+      "source_table": "gold_citydata_purchasing_power_daily",
+      "registration_ready": false,
+      "primary_key": ["event_date", "area_cd"],
+      "time_axis": "event_date",
+      "allowed_filters": ["event_date", "area_cd", "gu_code"],
+      "columns": ["event_date", "area_cd", "area_nm", "gu_code", "gu", "ppltn_avg", "payment_cnt_total", "payment_amt_total", "spend_per_crowd_idx"],
+      "rows": [
+        {"event_date": "2099-01-01", "area_cd": "FIXTURE001", "area_nm": "가상 장소 A", "gu_code": "00001", "gu": "가상구", "ppltn_avg": 1000.0, "payment_cnt_total": 120, "payment_amt_total": 3000000, "spend_per_crowd_idx": 3000.0},
+        {"event_date": "2099-01-01", "area_cd": "FIXTURE002", "area_nm": "가상 장소 B", "gu_code": "00002", "gu": "예시구", "ppltn_avg": 800.0, "payment_cnt_total": 80, "payment_amt_total": 1600000, "spend_per_crowd_idx": 2000.0}
+      ]
+    },
+    "commerce_flow_monthly": {
+      "domain": "Commerce",
+      "title": "지역·업종별 월간 개업·폐업 흐름",
+      "question": "지역·업종별 월간 개업·폐업·순증 흐름은 어떠한가?",
+      "source_table": "d1_flow_monthly",
+      "registration_ready": false,
+      "primary_key": ["ym", "event_type", "major", "category", "gu_code"],
+      "time_axis": "ym",
+      "allowed_filters": ["ym", "event_type", "major", "category", "gu_code"],
+      "columns": ["ym", "event_type", "major", "category", "gu_code", "cnt"],
+      "rows": [
+        {"ym": "2098-12", "event_type": "opened", "major": "fixture", "category": "예시 업종", "gu_code": "00001", "cnt": 12},
+        {"ym": "2098-12", "event_type": "closed", "major": "fixture", "category": "예시 업종", "gu_code": "00001", "cnt": 8}
+      ]
+    },
+    "culture_activity_by_dong": {
+      "domain": "Culture",
+      "title": "행정동·날짜별 문화활동 공급",
+      "question": "행정동·일자별 문화활동 공급량은 어떠한가?",
+      "source_table": "gold_culture_activity_by_dong",
+      "registration_ready": false,
+      "primary_key": ["admin_dong_code", "event_date"],
+      "time_axis": "event_date",
+      "allowed_filters": ["admin_dong_code", "event_date", "gu_code"],
+      "columns": ["admin_dong_code", "admin_dong", "gu_code", "gu", "event_date", "activities_count", "performances_count", "events_count"],
+      "rows": [
+        {"admin_dong_code": "0000000001", "admin_dong": "가상동 A", "gu_code": "00001", "gu": "가상구", "event_date": "2099-01-02", "activities_count": 4, "performances_count": 2, "events_count": 2},
+        {"admin_dong_code": "0000000002", "admin_dong": "가상동 B", "gu_code": "00001", "gu": "가상구", "event_date": "2099-01-02", "activities_count": 1, "performances_count": 1, "events_count": 0}
+      ]
+    },
+    "transit_parking_full_risk": {
+      "domain": "Transit",
+      "title": "주차장별 현재 만차 위험",
+      "question": "현재 주차 여유와 평시 만차 위험은 어떠한가?",
+      "source_table": "gold_transit_parking_full_risk",
+      "registration_ready": false,
+      "primary_key": ["parking_id"],
+      "time_axis": "last_event_at",
+      "allowed_filters": ["parking_id", "admin_dong_code", "gu_code"],
+      "columns": ["parking_id", "parking_name", "admin_dong_code", "gu_code", "occ_now", "avail_pct", "avail_lot_est", "full_prob_now_slot", "last_event_at"],
+      "rows": [
+        {"parking_id": "fixture-parking-001", "parking_name": "가상 주차장 A", "admin_dong_code": "0000000001", "gu_code": "00001", "occ_now": 0.82, "avail_pct": 18.0, "avail_lot_est": 18.0, "full_prob_now_slot": 0.35, "last_event_at": "2099-01-01T10:00:00+09:00"},
+        {"parking_id": "fixture-parking-002", "parking_name": "가상 주차장 B", "admin_dong_code": "0000000002", "gu_code": "00001", "occ_now": 0.95, "avail_pct": 5.0, "avail_lot_est": 3.0, "full_prob_now_slot": 0.72, "last_event_at": "2099-01-01T10:00:00+09:00"}
+      ]
+    }
+  }
+}
