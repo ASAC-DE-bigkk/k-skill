@@ -124,6 +124,7 @@
     "./seoul-bike",
     "./seoul-density",
     "./seoul-subway-arrival",
+    "./seoul-urban-analytics",
     "./sh-notice-search",
     "./srt-booking",
     "./store-longevity-radar",

@@ -1,0 +1,105 @@
+{
+  "fixture_only": true,
+  "fixture_version": "v1",
+  "bundle": {
+    "bundle_id": "seoul-urban-analytics",
+    "registration_ready": false,
+    "products": [
+      {
+        "product_id": "weather_place_forecast_change_daily",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      },
+      {
+        "product_id": "traffic_incident_x_weather_current_hourly",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      },
+      {
+        "product_id": "citydata_purchasing_power_daily",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      },
+      {
+        "product_id": "commerce_flow_monthly",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      },
+      {
+        "product_id": "culture_activity_by_dong",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      },
+      {
+        "product_id": "transit_parking_full_risk",
+        "registration_ready": false,
+        "blockers": ["fixture_only_no_live_publication"]
+      }
+    ]
+  },
+  "request_contract": {
+    "allowed_query_parameters": ["limit", "from", "to", "cursor"],
+    "limit": {
+      "minimum": 1,
+      "maximum": 500,
+      "default": 100
+    },
+    "cursor_policy": "opaque_passthrough_only"
+  },
+  "product_detail": {
+    "scenario": "synthetic_ready_response_shape_only",
+    "product_id": "weather_place_forecast_change_daily",
+    "registration_ready": true,
+    "publication_id": "fixture-publication-a",
+    "public_projection_only": true,
+    "public_projection": ["fixture_public_metric", "fixture_public_time"],
+    "source_evidence": "read_from_live_response_only",
+    "quality_coverage": "read_from_live_response_only",
+    "freshness": "read_from_live_response_only",
+    "caveat": "fixture_is_not_live_data"
+  },
+  "data_page": {
+    "scenario": "synthetic_public_projection_shape_only",
+    "product_id": "weather_place_forecast_change_daily",
+    "publication_id": "fixture-publication-a",
+    "next_cursor": "fixture-opaque-cursor-a",
+    "rows": [
+      {
+        "fixture_public_metric": 1,
+        "fixture_public_time": "2000-01-01T00:00:00Z"
+      }
+    ]
+  },
+  "failures": {
+    "invalid_key": {
+      "status": 401,
+      "action": "stop_without_revealing_credential"
+    },
+    "forbidden": {
+      "status": 403,
+      "action": "stop_without_bypass"
+    },
+    "unknown_product": {
+      "status": 404,
+      "action": "request_exact_six_product_id"
+    },
+    "stale_cursor": {
+      "status": 409,
+      "action": "restart_from_bundle"
+    },
+    "rate_limited": {
+      "status": 429,
+      "action": "respect_retry_guidance"
+    },
+    "missing_evidence": {
+      "status": 503,
+      "action": "stop_without_fixture_fallback"
+    },
+    "malformed_response": {
+      "action": "stop_without_synthesizing_data"
+    },
+    "exact_six_drift": {
+      "action": "stop_without_selecting_a_subset"
+    }
+  }
+}

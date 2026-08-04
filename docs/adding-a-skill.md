@@ -107,12 +107,15 @@ source를 수정한 뒤 반드시 실행한다.
 
 ```bash
 npm run generate:skill-stubs
+npm run sync:cli-skills
 npm run migrate:cli-assets
 npm run sync:cli-skills
 node scripts/generate-skill-stubs.js --check
 node scripts/migrate-cli-asset-instructions.js --check
 node scripts/sync-cli-skills.js --check
 ```
+
+새 `references/` 또는 `scripts/`를 추가한 skill은 첫 `sync:cli-skills` 뒤에 `migrate:cli-assets`를 실행한다. migration은 bundled asset 목록을 읽으므로, 아직 bundle에 없는 새 skill을 먼저 migrate하면 unknown skill로 실패한다.
 
 `SKILL.md`와 `packages/k-skill-cli/skills/`는 생성/sync 결과이므로 직접 수정하지
 않는다.
