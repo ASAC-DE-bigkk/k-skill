@@ -90,7 +90,7 @@ Node.js 18 이상과 `npx`만 있으면 됩니다. Claude Code 사용자는 아�
 | 식품 안전 체크 | `mfds-food-safety` | 식약처 부적합 식품·식품안전나라 회수 정보를 인터뷰-first 흐름으로 프록시 조회 | 불필요 | [식품 안전 체크 가이드](docs/features/mfds-food-safety.md) |
 | 한국 주식 정보 조회 | `korean-stock-search` | KRX 상장 종목 검색, 기본정보, 일별 시세 조회 | 불필요 | [한국 주식 정보 조회 가이드](docs/features/korean-stock-search.md) |
 | 금감원 DART 전자공시 조회 | `k-dart` | 공시검색, 기업개황, 재무제표, 배당, 증자/감자, 감사의견, 주요사항보고서 등 14개 endpoint | 필요 | [금감원 DART 전자공시 조회 가이드](docs/features/k-dart.md) |
-| ASK 서울 도시 분석 데이터 조회 | `seoul-urban-analytics` | ASK 서울 Marketplace의 여섯 분석용 데이터 상품을 exact catalog·근거·제한된 read-only 조회로 확인 | 필요(사용자 API Key) | [ASK 서울 도시 분석 데이터 조회 가이드](docs/features/seoul-urban-analytics.md) |
+| ASK 서울 기상 위험 시간대 조회 | `seoul-weather-risk` | ASK 서울 Marketplace의 장소별 기상 위험 예상 시간대 단일 제품을 인증된 read-only API로 조회 | 필요(사용자 API Key) | [ASK 서울 기상 위험 시간대 조회 가이드](docs/features/seoul-weather-risk.md) |
 | 잡코리아 인재검색 | `jobkorea-talent-search` | 잡코리아 기업회원 로그인 세션에서 마스킹 후보 정보를 읽고 유료 열람 전 shortlist 작성 | 필요 | [잡코리아 인재검색 가이드](docs/features/jobkorea-talent-search.md) |
 | 사람인 인재풀 검색 | `saramin-talent-search` | 사람인 기업회원 인재풀에서 마스킹 후보 정보를 읽고 유료 열람 전 shortlist 작성 | 필요 | [사람인 인재풀 검색 가이드](docs/features/saramin-talent-search.md) |
 | 이력서 기반 채용공고 매칭 | `job-posting-match` | 구직자의 이력서·희망조건을 바탕으로 잡코리아·사람인 공개 채용공고를 검색하고 적합도와 지원 전략 정리 | 불필요 | [이력서 기반 채용공고 매칭 가이드](docs/features/job-posting-match.md) |
@@ -240,7 +240,7 @@ Node.js 18 이상과 `npx`만 있으면 됩니다. Claude Code 사용자는 아�
 - [의약품 안전 체크 가이드](docs/features/mfds-drug-safety.md)
 - [식품 안전 체크 가이드](docs/features/mfds-food-safety.md)
 - [한국 주식 정보 조회 가이드](docs/features/korean-stock-search.md)
-- [ASK 서울 도시 분석 데이터 조회 가이드](docs/features/seoul-urban-analytics.md)
+- [ASK 서울 기상 위험 시간대 조회 가이드](docs/features/seoul-weather-risk.md)
 - [국가데이터처 KOSIS 통계 조회 가이드](docs/features/kosis-stats.md)
 - [한국은행 ECOS 경제통계 조회 가이드](docs/features/bok-ecos-stats.md)
 - [조선왕조실록 검색 가이드](docs/features/joseon-sillok-search.md)
