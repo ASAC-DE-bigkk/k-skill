@@ -30,7 +30,7 @@ V1의 상품 집합은 다음 여섯 개로 고정한다. bundle이 일부 상�
 
 - 신뢰할 수 있는 Marketplace base URL이 `ASK_SEOUL_SKILL_API_BASE_URL`에 명시적으로 구성되어 있어야 한다. 이 값이 없거나 접근할 수 없으면 host를 추측하거나 다른 API로 우회하지 말고 중단한다.
 - 런타임 vault에서 논리 credential alias `KSKILL_SEOUL_URBAN_ANALYTICS_API_KEY`를 안전하게 해석해야 한다. 평문 key를 채팅, 파일, URL, fixture, 로그 또는 공용 proxy에 넣지 않는다.
-- host가 제공하는 승인된 HTTP client만 사용하고, vault capability가 Authorization header를 내부적으로 구성하게 한다. key를 shell 인자나 query parameter로 옮기지 않는다.
+- host가 제공하는 승인된 HTTP client만 사용하고, vault capability가 Authorization header를 내부적으로 구성하게 한다. key를 shell 인자나 query parameter로 옮기지 않는다. 이 저장소의 helper는 vault가 주입한 환경 변수만 읽으며 key 원문을 출력하지 않는다.
 
 ## API paths
 
@@ -44,15 +44,35 @@ base URL은 위 path 앞에 한 번만 붙인다. 이 문서는 배포 host를 �
 
 1. 질문이 ASK 서울의 누적·집계·분석용 데이터 상품 범위인지 확인한다. 실시간 생활형 질문이면 해당 전용 스킬을 안내한다.
 2. `ASK_SEOUL_SKILL_API_BASE_URL`와 vault capability를 확인한다. 둘 중 하나라도 없으면 호출하지 않고 필요한 구성만 안내한다.
-3. `/skill/v1/bundles/seoul-urban-analytics`를 먼저 조회한다. `bundle_id`와 여섯 `product_id`의 정확한 집합을 검증한다.
-4. bundle 전체의 `registration_ready`와 각 상품의 `registration_ready`/`blockers`를 그대로 보여 준다. 준비되지 않은 상품을 숨기거나, 준비된 일부만으로 bundle을 축소하지 않는다.
-5. 사용자가 고른 상품의 `/skill/v1/products/{product_id}`를 조회한다. grain, primary key, 공개 time axis, `publication_id`, 공개 columns, `source_evidence`, source rights, attribution, `quality_coverage`, freshness, coverage, caveat를 응답에서만 읽는다.
-6. 상품이 `registration_ready: true`일 때에만 `/skill/v1/products/{product_id}/data`를 호출한다. 허용 query는 `limit`, `from`, `to`, `cursor`뿐이다.
+3. 환경 설정만 네트워크 호출 없이 검사한다.
+
+```bash
+npx -y @nomadamas/k-skill@0 exec seoul-urban-analytics scripts/seoul_urban_analytics.py -- preflight
+```
+
+4. `/skill/v1/bundles/seoul-urban-analytics`를 먼저 조회한다. `bundle_id`와 여섯 `product_id`의 정확한 집합을 검증한다.
+
+```bash
+npx -y @nomadamas/k-skill@0 exec seoul-urban-analytics scripts/seoul_urban_analytics.py -- catalog
+```
+
+5. bundle 전체의 `registration_ready`와 각 상품의 `registration_ready`/`blockers`를 그대로 보여 준다. 준비되지 않은 상품을 숨기거나, 준비된 일부만으로 bundle을 축소하지 않는다.
+6. 사용자가 고른 상품의 `/skill/v1/products/{product_id}`를 조회한다. grain, primary key, 공개 time axis, `publication_id`, 공개 columns, `source_evidence`, source rights, attribution, `quality_coverage`, freshness, coverage, caveat를 응답에서만 읽는다.
+
+```bash
+npx -y @nomadamas/k-skill@0 exec seoul-urban-analytics scripts/seoul_urban_analytics.py -- describe --product-id weather_place_forecast_change_daily
+```
+
+7. 상품이 `registration_ready: true`일 때에만 `/skill/v1/products/{product_id}/data`를 호출한다. `limit`, `from`, `to`, `cursor`와 detail의 공개 projection에 실제로 있는 등호 필터만 사용한다.
    - `limit`은 1~500이며 기본값은 100이다.
    - `from`/`to`는 detail이 공개 time axis를 제공할 때만 사용한다.
    - `cursor`는 직전 응답의 `next_cursor`를 그대로 전달하는 opaque 값이다. 로컬에서 decode, encode, 수정하거나 재사용 가능한 새 cursor를 만들지 않는다.
-7. data 응답의 `publication_id`가 detail과 bundle에서 확인한 발행본 문맥과 맞는지 확인한다. 공개 projection 행만 다루며 raw source, 비공개 column, SQL을 요구하거나 추론하지 않는다.
-8. 결과에는 상품명, 기간/시간축, `publication_id`, 행 수, source/rights/attribution, freshness, quality/coverage, caveat를 함께 간결하게 적는다. 응답에 없는 권리·품질 수치를 추측하거나 보강하지 않는다.
+```bash
+npx -y @nomadamas/k-skill@0 exec seoul-urban-analytics scripts/seoul_urban_analytics.py -- query --product-id weather_place_forecast_change_daily --filter place_id=example-place --limit 100
+```
+
+8. data 응답의 `publication_id`가 detail과 bundle에서 확인한 발행본 문맥과 맞는지 확인한다. 공개 projection 행만 다루며 raw source, 비공개 column, SQL을 요구하거나 추론하지 않는다.
+9. 결과에는 상품명, 기간/시간축, `publication_id`, 행 수, source/rights/attribution, freshness, quality/coverage, caveat를 함께 간결하게 적는다. 응답에 없는 권리·품질 수치를 추측하거나 보강하지 않는다.
 
 ## Failure modes
 
@@ -67,6 +87,7 @@ base URL은 위 path 앞에 한 번만 붙인다. 이 문서는 배포 host를 �
 | `503` | `product_not_ready` 또는 필요한 source/rights/quality/structure evidence 누락이다. 빈 data로 해석하거나 fixture로 대체하지 말고 blockers를 설명한다. |
 | malformed response | `bundle_id`, `product_id`, `registration_ready`, `publication_id` 등 필요한 형태가 없으면 데이터를 합성하지 않고 중단한다. |
 | exact-six drift 또는 publication mismatch | subset을 선택하거나 다른 발행본을 섞지 말고 중단하고 다시 bundle부터 확인한다. |
+| redirect | 인증 헤더가 다른 주소로 전달되지 않도록 따라가지 않고 오류로 중단한다. |
 
 ## Fixture-first validation boundary
 

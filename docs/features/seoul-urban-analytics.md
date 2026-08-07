@@ -33,10 +33,10 @@ bundle이 정확히 이 집합을 주지 않으면 일부만 골라 계속하지
 
 ## 권장 조회 순서
 
-1. `/skill/v1/bundles/seoul-urban-analytics`로 여섯 상품의 `registration_ready`와 `blockers`를 확인한다.
-2. 선택한 `product_id`의 `/skill/v1/products/{product_id}`를 읽고 공개 schema·time axis·source evidence·quality·caveat를 확인한다.
-3. 준비된 상품만 `/skill/v1/products/{product_id}/data`로 조회한다.
-4. query는 `limit`(1~500, 기본 100), `from`, `to`, `cursor`만 쓴다. cursor는 opaque 값이므로 수정·decode·재발급하지 않는다.
+1. `npx -y @nomadamas/k-skill@0 exec seoul-urban-analytics scripts/seoul_urban_analytics.py -- preflight`로 환경만 확인한다. 이 단계는 네트워크를 호출하지 않는다.
+2. 같은 helper의 `catalog`로 `/skill/v1/bundles/seoul-urban-analytics`를 읽고 여섯 상품의 `registration_ready`와 `blockers`를 확인한다.
+3. `describe --product-id <exact-six product_id>`로 공개 schema·time axis·source evidence·quality·caveat를 읽는다.
+4. 준비된 상품만 `query --product-id <id>`로 `/skill/v1/products/{product_id}/data`를 조회한다. `limit`(1~500, 기본 100), `from`, `to`, `cursor`와 detail에 있는 공개 컬럼의 등호 filter만 보낸다. cursor는 opaque 값이므로 수정·decode·재발급하지 않는다.
 5. 결과에는 `publication_id`와 source/rights/attribution, freshness, quality/coverage, caveat를 함께 적는다.
 
 임의 SQL, raw table, private column, 미정의 filter는 사용하지 않는다.
@@ -52,7 +52,7 @@ bundle이 정확히 이 집합을 주지 않으면 일부만 골라 계속하지
 | `429` | quota/burst 제한이다. 서버의 재시도 안내를 존중한다. |
 | `503` | `product_not_ready` 또는 evidence 부족이다. 빈 결과나 fixture로 바꾸지 않고 blocker를 설명한다. |
 
-malformed response, publication mismatch, exact-six drift도 fail-closed로 중단한다. API가 주지 않는 수치·권리·품질은 추측하지 않는다.
+malformed response, publication mismatch, exact-six drift와 redirect도 fail-closed로 중단한다. 인증 헤더는 redirect 대상에 전달하지 않는다. API가 주지 않는 수치·권리·품질은 추측하지 않는다.
 
 ## Fixture-first 검증 상태
 
