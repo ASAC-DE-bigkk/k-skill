@@ -203,7 +203,7 @@ test("every top-level skill embeds the canonical portable runtime contract or a 
     .filter((name) => fs.existsSync(path.join(repoRoot, name, "SKILL.md")))
     .sort();
 
-  assert.equal(skillDirs.length, 125);
+  assert.equal(skillDirs.length, 124);
 
   for (const skillName of skillDirs) {
     const skill = readRaw(path.join(skillName, "SKILL.md"));
@@ -287,7 +287,6 @@ test("actionable skills publish a Dolshoi action path", () => {
     "flight-ticket-search",
     "foresttrip-vacancy",
     "g2b-order-plan-search",
-    "gangnamunni-clinic-search",
     "hipass-receipt",
     "hola-poke-yeoksam",
     "intercity-bus-booking",
@@ -1358,24 +1357,6 @@ test("daiso-product-search docs record the shipped feature and official sources"
   assert.match(sources, /https:\/\/www\.daisomall\.co\.kr\/api\/ms\/msg\/selStr/);
   assert.match(sources, /https:\/\/www\.daisomall\.co\.kr\/ssn\/search\/SearchGoods/);
   assert.match(sources, /https:\/\/www\.daisomall\.co\.kr\/api\/pd\/pdh\/selStrPkupStck/);
-});
-
-test("repository docs advertise the gangnamunni-clinic-search skill across install surfaces", () => {
-  const readme = read("README.md");
-  const install = read(path.join("docs", "install.md"));
-  const sources = read(path.join("docs", "sources.md"));
-  const featureDocPath = path.join(repoRoot, "docs", "features", "gangnamunni-clinic-search.md");
-  const skillPath = path.join(repoRoot, "gangnamunni-clinic-search", "SKILL.md");
-
-  assert.ok(fs.existsSync(featureDocPath), "expected docs/features/gangnamunni-clinic-search.md to exist");
-  assert.ok(fs.existsSync(skillPath), "expected gangnamunni-clinic-search/SKILL.md to exist");
-  assert.match(readme, /\| 강남언니 병원 조회 \| `gangnamunni-clinic-search` \|/);
-  assert.match(readme, /\[강남언니 병원 조회 가이드\]\(docs\/features\/gangnamunni-clinic-search\.md\)/);
-  assert.match(install, /--skill gangnamunni-clinic-search/);
-  assert.match(install, /npm install -g .*gangnamunni-clinic-search/);
-  assert.match(sources, /강남언니 공개 병원 검색\(기본\): https:\/\/www\.gangnamunni\.com\/hospitals\?q=<keyword>/);
-  assert.match(sources, /강남언니 공개 검색\(이전 HTML 구조 참고\): https:\/\/www\.gangnamunni\.com\/search\?q=<keyword>/);
-  assert.match(sources, /강남언니 공개 병원 페이지: https:\/\/www\.gangnamunni\.com\/hospitals\/<id>/);
 });
 
 test("repository docs advertise ev-subsidy-status across documented surfaces", () => {
@@ -4454,7 +4435,6 @@ const README_SKILL_NAME_COLUMN_MAPPING = [
   ["식품 안전 체크", "mfds-food-safety"],
   ["한국 주식 정보 조회", "korean-stock-search"],
   ["금감원 DART 전자공시 조회", "k-dart"],
-  ["ASK 서울 도시 분석 데이터 조회", "seoul-urban-analytics"],
   ["조선왕조실록 검색", "joseon-sillok-search"],
   ["국가유산 검색·행사 조회", "korean-heritage-search"],
   ["한국 특허 정보 검색", "korean-patent-search"],
@@ -4669,112 +4649,4 @@ test("building register public docs use standard PNU land-category digits", () =
   assert.match(featureGuide, /토지구분\(1\)/);
   assert.match(featureGuide, /`1`\(일반 토지\)[\s\S]*`platGbCd=0`/);
   assert.match(featureGuide, /`2`\(산\)[\s\S]*`platGbCd=1`/);
-});
-
-const seoulUrbanAnalyticsSkill = "seoul-urban-analytics";
-const seoulUrbanAnalyticsExactSix = [
-  "weather_place_forecast_change_daily",
-  "traffic_incident_x_weather_current_hourly",
-  "citydata_purchasing_power_daily",
-  "commerce_flow_monthly",
-  "culture_activity_by_dong",
-  "transit_parking_full_risk",
-].sort();
-
-function readSeoulUrbanAnalyticsJson(relativePath) {
-  return JSON.parse(read(relativePath));
-}
-
-test("seoul-urban-analytics uses the smallest authenticated lookup profiles", () => {
-  const manifest = readSeoulUrbanAnalyticsJson(path.join(seoulUrbanAnalyticsSkill, "skill.json"));
-
-  assert.equal(manifest.name, seoulUrbanAnalyticsSkill);
-  assert.deepEqual(manifest.profiles, ["vault", "lookup"]);
-  assert.match(manifest.frontmatter, /^name: seoul-urban-analytics$/m);
-  assert.match(manifest.frontmatter, /^license: MIT$/m);
-  assert.match(manifest.frontmatter, /^  category: data$/m);
-});
-
-test("seoul-urban-analytics fixture pins the exact-six bundle without a live claim", () => {
-  const fixture = readSeoulUrbanAnalyticsJson(
-    path.join(seoulUrbanAnalyticsSkill, "references", "contract-fixture.json"),
-  );
-
-  assert.equal(fixture.fixture_only, true);
-  assert.equal(fixture.bundle.bundle_id, seoulUrbanAnalyticsSkill);
-  assert.deepEqual(
-    fixture.bundle.products.map((product) => product.product_id).sort(),
-    seoulUrbanAnalyticsExactSix,
-  );
-  assert.equal(fixture.bundle.products.length, 6);
-  assert.ok(
-    fixture.bundle.products.some(
-      (product) => product.registration_ready === false && product.blockers.length > 0,
-    ),
-    "fixture must model a not-ready product with an explicit blocker",
-  );
-  assert.doesNotMatch(JSON.stringify(fixture), /https?:\/\/|Authorization|ask_[A-Za-z0-9]/);
-});
-
-test("seoul-urban-analytics fixture preserves the fail-closed read contract", () => {
-  const fixture = readSeoulUrbanAnalyticsJson(
-    path.join(seoulUrbanAnalyticsSkill, "references", "contract-fixture.json"),
-  );
-
-  assert.deepEqual(fixture.request_contract.allowed_query_parameters, ["limit", "from", "to", "cursor"]);
-  assert.deepEqual(fixture.request_contract.limit, { minimum: 1, maximum: 500, default: 100 });
-  assert.equal(fixture.request_contract.cursor_policy, "opaque_passthrough_only");
-  assert.equal(fixture.product_detail.public_projection_only, true);
-  assert.deepEqual(
-    Object.keys(fixture.data_page.rows[0]).sort(),
-    fixture.product_detail.public_projection.sort(),
-  );
-  assert.equal(fixture.failures.invalid_key.status, 401);
-  assert.equal(fixture.failures.forbidden.status, 403);
-  assert.equal(fixture.failures.unknown_product.status, 404);
-  assert.equal(fixture.failures.stale_cursor.status, 409);
-  assert.equal(fixture.failures.rate_limited.status, 429);
-  assert.equal(fixture.failures.missing_evidence.status, 503);
-  assert.equal(fixture.failures.malformed_response.action, "stop_without_synthesizing_data");
-  assert.equal(fixture.failures.exact_six_drift.action, "stop_without_selecting_a_subset");
-});
-
-test("seoul-urban-analytics instruction delegates only trusted configuration and returned evidence", () => {
-  const instruction = read(path.join(seoulUrbanAnalyticsSkill, "instruction.md"));
-
-  for (const productId of seoulUrbanAnalyticsExactSix) {
-    assert.match(instruction, new RegExp(productId));
-  }
-  for (const endpoint of [
-    "/skill/v1/bundles/seoul-urban-analytics",
-    "/skill/v1/products/{product_id}",
-    "/skill/v1/products/{product_id}/data",
-  ]) {
-    assert.ok(instruction.includes(endpoint), "missing endpoint " + endpoint);
-  }
-  for (const status of ["401", "403", "404", "409", "429", "503"]) {
-    assert.match(instruction, new RegExp("\\b" + status + "\\b"));
-  }
-  assert.match(instruction, /KSKILL_SEOUL_URBAN_ANALYTICS_API_KEY/);
-  assert.match(instruction, /ASK_SEOUL_SKILL_API_BASE_URL/);
-  assert.match(instruction, /registration_ready/);
-  assert.match(instruction, /publication_id/);
-  assert.match(instruction, /source|출처/);
-  assert.match(instruction, /freshness|최신성/);
-  assert.match(instruction, /quality|품질/);
-  assert.match(instruction, /caveat|주의/);
-  assert.match(instruction, /추측|invent|synthes/i);
-  assert.doesNotMatch(instruction, /\bSELECT\b/i);
-  assert.doesNotMatch(instruction, /https?:\/\/[^)\s]+\/skill\/v1/i);
-});
-
-test("seoul-urban-analytics is discoverable through its feature guide and README", () => {
-  const featureGuide = read(path.join("docs", "features", "seoul-urban-analytics.md"));
-  const readme = read("README.md");
-
-  assert.match(featureGuide, /^# ASK 서울 도시 분석 데이터 조회 가이드$/m);
-  assert.match(featureGuide, /fixture-first|fixture only/i);
-  assert.match(featureGuide, /live.*not.*verified|remote.*not.*run/i);
-  assert.match(readme, /\| ASK 서울 도시 분석 데이터 조회 \| `seoul-urban-analytics`/);
-  assert.match(readme, /docs\/features\/seoul-urban-analytics\.md/);
 });
