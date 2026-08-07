@@ -37,6 +37,13 @@ test("renderTemplate emits only always + matching mode sections", () => {
   assert.equal(renderTemplate(raw, "generic"), "- both\n- generic only");
 });
 
+test("renderTemplate treats CRLF mode markers like LF mode markers", () => {
+  const raw = "<!-- mode:always -->\r\n- both\r\n<!-- mode:dolshoi -->\r\n- dolshoi only\r\n<!-- mode:generic -->\r\n- generic only\r\n";
+
+  assert.equal(renderTemplate(raw, "dolshoi"), "- both\n- dolshoi only");
+  assert.equal(renderTemplate(raw, "generic"), "- both\n- generic only");
+});
+
 test("every bundled skill declares only known profiles and assembles in both modes", () => {
   const skills = listSkills();
 
@@ -90,11 +97,15 @@ test("legal skill advances official auth but never bypasses controls", () => {
 });
 
 test("bundledFiles lists helper files for directory-package skills", () => {
-  const files = bundledFiles("kosis-stats");
+  const files = bundledFiles("kosis-stats").map((file) => file.split(path.sep).join("/"));
 
   assert.ok(files.some((f) => f.endsWith("scripts/run_kosis_stats.py")));
   assert.ok(files.some((f) => f.endsWith("references/kosis-openapi-guide.md")));
-  assert.ok(bundledFiles("srt-booking").some((f) => f.endsWith("scripts/srt_booking.py")));
+  assert.ok(
+    bundledFiles("srt-booking")
+      .map((file) => file.split(path.sep).join("/"))
+      .some((f) => f.endsWith("scripts/srt_booking.py")),
+  );
 });
 
 test("all bundled assets are exposed through exec/read/path instructions", () => {
@@ -137,7 +148,7 @@ test("all bundled assets are exposed through exec/read/path instructions", () =>
     }
   }
 
-  // 80 source skill directories own assets; srt-booking, ktx-booking,
+  // 81 source skill directories own assets; srt-booking, ktx-booking,
   // fine-dust-location, and k-skill-setup additionally bundle legacy root
   // helpers through skill.json mappings.
   assert.equal(assetSkills, 85);
@@ -190,7 +201,7 @@ test("assembled instructions match committed snapshots", () => {
       assert.ok(fs.existsSync(snapshotPath), `missing snapshot ${skillName}.${runtime.mode}.md — run UPDATE_SNAPSHOTS=1 npm test`);
       assert.equal(
         output,
-        fs.readFileSync(snapshotPath, "utf8"),
+        fs.readFileSync(snapshotPath, "utf8").replace(/\r\n?/g, "\n"),
         `${skillName} ${runtime.mode} assembly drifted from its snapshot — review the diff, then run UPDATE_SNAPSHOTS=1 npm test`,
       );
     }

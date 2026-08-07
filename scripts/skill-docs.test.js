@@ -1359,6 +1359,25 @@ test("daiso-product-search docs record the shipped feature and official sources"
   assert.match(sources, /https:\/\/www\.daisomall\.co\.kr\/api\/pd\/pdh\/selStrPkupStck/);
 });
 
+test("repository docs advertise the gangnamunni-clinic-search skill across install surfaces", () => {
+  const readme = read("README.md");
+  const install = read(path.join("docs", "install.md"));
+  const sources = read(path.join("docs", "sources.md"));
+  const featureDocPath = path.join(repoRoot, "docs", "features", "gangnamunni-clinic-search.md");
+  const skillPath = path.join(repoRoot, "gangnamunni-clinic-search", "SKILL.md");
+
+  assert.ok(fs.existsSync(featureDocPath), "expected docs/features/gangnamunni-clinic-search.md to exist");
+  assert.ok(fs.existsSync(skillPath), "expected gangnamunni-clinic-search/SKILL.md to exist");
+  assert.match(readme, /\| 강남언니 병원 조회 \| `gangnamunni-clinic-search` \|/);
+  assert.match(readme, /\[강남언니 병원 조회 가이드\]\(docs\/features\/gangnamunni-clinic-search\.md\)/);
+  assert.match(install, /--skill gangnamunni-clinic-search/);
+  assert.match(install, /npm install -g .*gangnamunni-clinic-search/);
+  assert.match(sources, /강남언니 공개 병원 검색\(기본\): https:\/\/www\.gangnamunni\.com\/hospitals\?q=<keyword>/);
+  assert.match(sources, /강남언니 공개 검색\(이전 HTML 구조 참고\): https:\/\/www\.gangnamunni\.com\/search\?q=<keyword>/);
+  assert.match(sources, /강남언니 공개 병원 페이지: https:\/\/www\.gangnamunni\.com\/hospitals\/<id>/);
+});
+
+
 test("repository docs advertise ev-subsidy-status across documented surfaces", () => {
   const readme = read("README.md");
   const install = read(path.join("docs", "install.md"));
@@ -4435,6 +4454,7 @@ const README_SKILL_NAME_COLUMN_MAPPING = [
   ["식품 안전 체크", "mfds-food-safety"],
   ["한국 주식 정보 조회", "korean-stock-search"],
   ["금감원 DART 전자공시 조회", "k-dart"],
+  ["ASK 서울 기상 위험 시간대 조회", "seoul-weather-risk"],
   ["조선왕조실록 검색", "joseon-sillok-search"],
   ["국가유산 검색·행사 조회", "korean-heritage-search"],
   ["한국 특허 정보 검색", "korean-patent-search"],
