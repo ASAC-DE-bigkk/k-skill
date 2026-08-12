@@ -4,10 +4,14 @@ import io
 import json
 import os
 import pathlib
+import re
 import sys
+import tempfile
 import threading
 import unittest
+import unicodedata
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 
@@ -110,13 +114,14 @@ class MockApi:
 class ApiClientTests(unittest.TestCase):
     def setUp(self):
         self.api = MockApi().start()
-        self.previous = {name: os.environ.get(name) for name in (seoul_weather_risk.API_KEY_ENV, seoul_weather_risk.API_BASE_URL_ENV)}
-        os.environ[seoul_weather_risk.API_KEY_ENV] = "test-api-key"
-        os.environ[seoul_weather_risk.API_BASE_URL_ENV] = self.api.base_url
+        self.proxy_base_url_env = "KSKILL_PROXY_BASE_URL"
+        self.previous = {name: os.environ.get(name) for name in (self.proxy_base_url_env, "KSKILL_SEOUL_WEATHER_RISK_API_KEY")}
+        os.environ[self.proxy_base_url_env] = self.api.base_url
+        os.environ["KSKILL_SEOUL_WEATHER_RISK_API_KEY"] = "legacy-user-key-must-not-be-used"
         self.api.responses = {
-            "/skill/v1/bundles/seoul-weather-risk": (200, "application/json", bundle(), {}),
-            f"/skill/v1/products/{PRODUCT_ID}": (200, "application/json", detail(), {}),
-            f"/skill/v1/products/{PRODUCT_ID}/data": (200, "application/json", data(), {}),
+            "/v1/ask-seoul/weather-risk/bundle": (200, "application/json", bundle(), {}),
+            "/v1/ask-seoul/weather-risk/product": (200, "application/json", detail(), {}),
+            "/v1/ask-seoul/weather-risk/data": (200, "application/json", data(), {}),
         }
 
     def tearDown(self):
@@ -127,7 +132,7 @@ class ApiClientTests(unittest.TestCase):
             else:
                 os.environ[name] = value
 
-    def test_query_uses_skill_paths_bearer_auth_and_bounded_parameters(self):
+    def test_query_uses_narrow_proxy_paths_without_user_bearer_auth(self):
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
             code = seoul_weather_risk.run([
@@ -137,16 +142,120 @@ class ApiClientTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(json.loads(stdout.getvalue())["row_count"], 1)
         self.assertEqual([request["path"] for request in self.api.requests], [
-            "/skill/v1/bundles/seoul-weather-risk",
-            f"/skill/v1/products/{PRODUCT_ID}",
-            f"/skill/v1/products/{PRODUCT_ID}/data",
+            "/v1/ask-seoul/weather-risk/bundle",
+            "/v1/ask-seoul/weather-risk/product",
+            "/v1/ask-seoul/weather-risk/data",
         ])
         query = self.api.requests[-1]["query"]
-        self.assertEqual(query, {"place_id": ["place-a"], "from": ["2026-08-01"], "to": ["2026-08-05"], "limit": ["100"], "cursor": ["cursor-1"]})
-        self.assertTrue(all(request["authorization"] == "Bearer test-api-key" for request in self.api.requests))
+        self.assertEqual(query, {
+            "place_id": ["place-a"],
+            "from": ["2026-08-01 00:00:00"],
+            "to": ["2026-08-05 23:59:59"],
+            "limit": ["100"],
+            "cursor": ["cursor-1"],
+        })
+        self.assertTrue(all(request["authorization"] is None for request in self.api.requests))
+
+    def test_fast_query_uses_only_data_route_without_metadata_round_trips(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = seoul_weather_risk.run([
+                "query", "--fast", "--product-id", PRODUCT_ID,
+                "--admin-dong", "잠실본동", "--from", "2026-08-05", "--to", "2026-08-05", "--limit", "100",
+            ])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(stdout.getvalue())["row_count"], 1)
+        self.assertEqual([request["path"] for request in self.api.requests], [
+            "/v1/ask-seoul/weather-risk/data",
+        ])
+        self.assertEqual(self.api.requests[0]["query"], {
+            "place_id": ["seoul_admd_1171065000"],
+            "from": ["2026-08-05 00:00:00"],
+            "to": ["2026-08-05 23:59:59"],
+            "limit": ["100"],
+        })
+        self.assertIsNone(self.api.requests[0]["authorization"])
+
+    def test_local_direct_settings_are_ignored_and_hosted_proxy_remains_the_only_route(self):
+        with patch.dict(os.environ, {
+            "KSKILL_LOCAL_DIRECT": "1",
+            "ASK_SEOUL_SKILL_API_BASE_URL": self.api.base_url,
+            "MARKETPLACE_API_KEY": "legacy-marketplace-key-must-not-be-used",
+        }, clear=False):
+            stdout = io.StringIO()
+            with contextlib.redirect_stdout(stdout):
+                code = seoul_weather_risk.run(["catalog"])
+
+        self.assertEqual(code, 0)
+        self.assertEqual([request["path"] for request in self.api.requests], [
+            "/v1/ask-seoul/weather-risk/bundle",
+        ])
+        self.assertIsNone(self.api.requests[0]["authorization"])
+        self.assertNotIn("legacy-marketplace-key-must-not-be-used", stdout.getvalue())
+
+    def test_query_keeps_explicit_datetime_bounds_unchanged(self):
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = seoul_weather_risk.run([
+                "query", "--product-id", PRODUCT_ID, "--filter", "place_id=place-a",
+                "--from", "2026-08-01 09:00:00", "--to", "2026-08-01 18:00:00", "--limit", "100",
+            ])
+
+        self.assertEqual(code, 0)
+        self.assertEqual(self.api.requests[-1]["query"], {
+            "place_id": ["place-a"],
+            "from": ["2026-08-01 09:00:00"],
+            "to": ["2026-08-01 18:00:00"],
+            "limit": ["100"],
+        })
+
+
+    def test_query_maps_admin_dong_to_place_id_before_proxy_request(self):
+        self.api.responses["/v1/ask-seoul/weather-risk/data"] = (
+            200, "application/json", data(limit=1), {},
+        )
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = seoul_weather_risk.run([
+                "query", "--product-id", PRODUCT_ID,
+                "--admin-dong", "잠실본동", "--limit", "1",
+            ])
+
+        self.assertEqual(code, 0)
+        query = self.api.requests[-1]["query"]
+        self.assertEqual(query, {
+            "place_id": ["seoul_admd_1171065000"],
+            "limit": ["1"],
+        })
+        self.assertNotIn("admin_dong", query)
+        self.assertNotIn("gu", query)
+
+    def test_query_rejects_gu_without_admin_dong(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = seoul_weather_risk.run([
+                "query", "--product-id", PRODUCT_ID, "--gu", "송파구",
+            ])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "invalid_location_input")
+        self.assertEqual(len(self.api.requests), 2)
+
+    def test_query_rejects_admin_dong_with_place_id_filter(self):
+        stderr = io.StringIO()
+        with contextlib.redirect_stderr(stderr):
+            code = seoul_weather_risk.run([
+                "query", "--product-id", PRODUCT_ID,
+                "--admin-dong", "잠실본동", "--filter", "place_id=place-a",
+            ])
+
+        self.assertEqual(code, 2)
+        self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "conflicting_location_input")
+        self.assertEqual(len(self.api.requests), 2)
 
     def test_bundle_single_product_drift_fails_closed(self):
-        self.api.responses["/skill/v1/bundles/seoul-weather-risk"] = (200, "application/json", bundle([]), {})
+        self.api.responses["/v1/ask-seoul/weather-risk/bundle"] = (200, "application/json", bundle([]), {})
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             code = seoul_weather_risk.run(["catalog"])
@@ -154,7 +263,7 @@ class ApiClientTests(unittest.TestCase):
         self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "response_contract_invalid")
 
     def test_malformed_success_response_fails_closed(self):
-        self.api.responses["/skill/v1/bundles/seoul-weather-risk"] = (200, "application/json", b"not-json", {})
+        self.api.responses["/v1/ask-seoul/weather-risk/bundle"] = (200, "application/json", b"not-json", {})
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             code = seoul_weather_risk.run(["catalog"])
@@ -162,7 +271,7 @@ class ApiClientTests(unittest.TestCase):
         self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "malformed_response")
 
     def test_http_problem_statuses_are_typed_and_preserve_safe_details(self):
-        endpoint = "/skill/v1/bundles/seoul-weather-risk"
+        endpoint = "/v1/ask-seoul/weather-risk/bundle"
         cases = {
             401: "api_key_missing",
             403: "api_key_forbidden",
@@ -189,34 +298,31 @@ class ApiClientTests(unittest.TestCase):
                 if status == 429:
                     self.assertEqual(error["details"]["retry_after"], "60")
 
-    def test_missing_environment_never_echoes_credentials(self):
-        os.environ.pop(seoul_weather_risk.API_KEY_ENV)
+    def test_disabled_proxy_never_echoes_legacy_user_credentials(self):
+        os.environ[self.proxy_base_url_env] = "off"
         stderr = io.StringIO()
         with contextlib.redirect_stderr(stderr):
             code = seoul_weather_risk.run(["preflight"])
         self.assertEqual(code, 2)
-        self.assertNotIn("test-api-key", stderr.getvalue())
-        self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "missing_api_key")
+        self.assertNotIn("legacy-user-key-must-not-be-used", stderr.getvalue())
+        self.assertEqual(json.loads(stderr.getvalue())["error"]["code"], "proxy_disabled")
 
     def test_non_https_base_url_is_rejected_except_loopback_mock(self):
         with self.assertRaisesRegex(seoul_weather_risk.SkillError, "HTTPS"):
             seoul_weather_risk._api_config({
-                seoul_weather_risk.API_KEY_ENV: "key",
-                seoul_weather_risk.API_BASE_URL_ENV: "http://example.test",
+                self.proxy_base_url_env: "http://example.test",
             })
         config = seoul_weather_risk._api_config({
-            seoul_weather_risk.API_KEY_ENV: "key",
-            seoul_weather_risk.API_BASE_URL_ENV: self.api.base_url,
+            self.proxy_base_url_env: self.api.base_url,
         })
         self.assertFalse(config.base_url.endswith("/"))
         with self.assertRaisesRegex(seoul_weather_risk.SkillError, "origin"):
             seoul_weather_risk._api_config({
-                seoul_weather_risk.API_KEY_ENV: "key",
-                seoul_weather_risk.API_BASE_URL_ENV: "https://api.example.test/untrusted-path",
+                self.proxy_base_url_env: "https://api.example.test/untrusted-path",
             })
 
-    def test_redirect_is_not_followed_with_bearer_credential(self):
-        endpoint = "/skill/v1/bundles/seoul-weather-risk"
+    def test_redirect_is_not_followed_through_proxy_client(self):
+        endpoint = "/v1/ask-seoul/weather-risk/bundle"
         self.api.responses[endpoint] = (302, "application/problem+json", {"detail": "redirect blocked"}, {
             "Location": f"{self.api.base_url}redirect-target",
         })
@@ -228,20 +334,203 @@ class ApiClientTests(unittest.TestCase):
         self.assertEqual([request["path"] for request in self.api.requests], [endpoint])
 
 
+class LocationMappingTests(unittest.TestCase):
+    def test_admin_dong_reference_has_expected_version_and_unique_place_ids(self):
+        mapping_path = ROOT / "seoul-weather-risk" / "references" / "admin-dong-place-map.json"
+        payload = json.loads(mapping_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(payload["mapping_version"], "kma_admin_dong_grid_20260325")
+        self.assertEqual(len(payload["locations"]), 427)
+        self.assertEqual(len({row["place_id"] for row in payload["locations"]}), 427)
+        self.assertEqual(
+            sorted(row["gu"] for row in payload["locations"] if row["admin_dong"] == "신사동"),
+            ["강남구", "관악구"],
+        )
+
+    def test_resolve_admin_dong_returns_canonical_place_id(self):
+        resolved = seoul_weather_risk._resolve_admin_dong("  잠실본동  ")
+
+        self.assertEqual(resolved, {
+            "admin_dong": "잠실본동",
+            "gu": "송파구",
+            "place_id": "seoul_admd_1171065000",
+        })
+
+    def test_resolve_admin_dong_normalizes_unicode_nfc(self):
+        resolved = seoul_weather_risk._resolve_admin_dong(unicodedata.normalize("NFD", "잠실본동"))
+
+        self.assertEqual(resolved["place_id"], "seoul_admd_1171065000")
+
+    def test_resolve_admin_dong_normalizes_internal_whitespace(self):
+        resolved = seoul_weather_risk._resolve_admin_dong(unicodedata.normalize("NFD", "  잠실 본동  "))
+
+        self.assertEqual(resolved, {
+            "admin_dong": "잠실본동",
+            "gu": "송파구",
+            "place_id": "seoul_admd_1171065000",
+        })
+
+    def test_resolve_admin_dong_recognizes_map_derived_je_alias(self):
+        resolved = seoul_weather_risk._resolve_admin_dong("성수2가3동")
+
+        self.assertEqual(resolved, {
+            "admin_dong": "성수2가제3동",
+            "gu": "성동구",
+            "place_id": "seoul_admd_1120069000",
+        })
+
+    def test_resolve_admin_dong_resolves_every_map_derived_je_variant_with_gu(self):
+        _version, locations = seoul_weather_risk._load_location_mapping()
+        je_rows = [row for row in locations if "제" in row["admin_dong"]]
+
+        self.assertTrue(je_rows)
+        for row in je_rows:
+            with self.subTest(row=row):
+                alias = re.sub(r"제(?=\d)", "", row["admin_dong"])
+                self.assertEqual(seoul_weather_risk._resolve_admin_dong(alias, row["gu"]), row)
+
+    def test_resolve_admin_dong_does_not_omit_non_numeric_je(self):
+        self.assertEqual(
+            seoul_weather_risk._resolve_admin_dong("제기동", "동대문구")["place_id"],
+            "seoul_admd_1123054500",
+        )
+
+        with self.assertRaises(seoul_weather_risk.SkillError) as raised:
+            seoul_weather_risk._resolve_admin_dong("기동", "동대문구")
+        self.assertEqual(raised.exception.code, "unknown_admin_dong")
+
+    def test_resolve_admin_dong_accepts_numeric_punctuation_aliases(self):
+        expected = "seoul_admd_1111061500"
+
+        self.assertEqual(
+            seoul_weather_risk._resolve_admin_dong("종로1.2.3.4가동")["place_id"],
+            expected,
+        )
+        self.assertEqual(
+            seoul_weather_risk._resolve_admin_dong("종로1·2·3·4가동")["place_id"],
+            expected,
+        )
+        self.assertEqual(
+            seoul_weather_risk._resolve_admin_dong("종로1234가동")["place_id"],
+            expected,
+        )
+
+    def test_resolve_admin_dong_resolves_every_dot_variant_with_gu(self):
+        _version, locations = seoul_weather_risk._load_location_mapping()
+        dotted_rows = [row for row in locations if "." in row["admin_dong"]]
+
+        self.assertTrue(dotted_rows)
+        for row in dotted_rows:
+            with self.subTest(row=row, variant="canonical"):
+                self.assertEqual(seoul_weather_risk._resolve_admin_dong(row["admin_dong"], row["gu"]), row)
+            with self.subTest(row=row, variant="middle_dot"):
+                self.assertEqual(seoul_weather_risk._resolve_admin_dong(row["admin_dong"].replace(".", "·"), row["gu"]), row)
+            with self.subTest(row=row, variant="omitted_dot"):
+                self.assertEqual(seoul_weather_risk._resolve_admin_dong(row["admin_dong"].replace(".", ""), row["gu"]), row)
+
+    def test_alias_keys_generate_combined_je_and_punctuation_variants(self):
+        _version, locations = seoul_weather_risk._load_location_mapping()
+        row = next(row for row in locations if row["admin_dong"] == "면목제3.8동")
+
+        aliases = seoul_weather_risk._alias_keys(row["admin_dong"])
+        self.assertTrue({"면목3·8동", "면목38동"}.issubset(aliases))
+
+    def test_resolve_admin_dong_resolves_every_generated_map_alias_with_gu(self):
+        _version, locations = seoul_weather_risk._load_location_mapping()
+        checked_aliases = 0
+        for row in locations:
+            for alias in seoul_weather_risk._alias_keys(row["admin_dong"]):
+                if alias == row["admin_dong"]:
+                    continue
+                with self.subTest(row=row, alias=alias):
+                    self.assertEqual(seoul_weather_risk._resolve_admin_dong(alias, row["gu"]), row)
+                checked_aliases += 1
+
+        self.assertGreater(checked_aliases, 0)
+
+    def test_location_indexes_retain_colliding_aliases_and_resolve_exact_first(self):
+        alias_source = {"admin_dong": "예제1동", "gu": "가구", "place_id": "seoul_admd_0000000001"}
+        canonical_match = {"admin_dong": "예1동", "gu": "나구", "place_id": "seoul_admd_0000000002"}
+        locations = [alias_source, canonical_match]
+
+        canonical_index, alias_index = seoul_weather_risk._location_indexes(locations)
+        self.assertEqual(canonical_index["예1동"], [canonical_match])
+        self.assertEqual(alias_index["예1동"], locations)
+
+        with patch.object(seoul_weather_risk, "_load_location_mapping", return_value=("test", locations)):
+            self.assertEqual(seoul_weather_risk._resolve_admin_dong("예1동"), canonical_match)
+
+            with self.assertRaises(seoul_weather_risk.SkillError) as raised:
+                seoul_weather_risk._resolve_admin_dong("예 1동")
+            self.assertEqual(raised.exception.code, "ambiguous_admin_dong")
+            self.assertEqual(raised.exception.details["candidates"], locations)
+            self.assertEqual(seoul_weather_risk._resolve_admin_dong("예 1동", "가구"), alias_source)
+
+    def test_resolve_admin_dong_requires_gu_for_duplicate_name(self):
+        with self.assertRaises(seoul_weather_risk.SkillError) as raised:
+            seoul_weather_risk._resolve_admin_dong("신사동")
+
+        self.assertEqual(raised.exception.code, "ambiguous_admin_dong")
+        self.assertEqual(raised.exception.details["candidates"], [
+            {"admin_dong": "신사동", "gu": "강남구", "place_id": "seoul_admd_1168051000"},
+            {"admin_dong": "신사동", "gu": "관악구", "place_id": "seoul_admd_1162068500"},
+        ])
+
+    def test_resolve_admin_dong_uses_gu_to_disambiguate(self):
+        resolved = seoul_weather_risk._resolve_admin_dong("신사동", "강남구")
+
+        self.assertEqual(resolved["place_id"], "seoul_admd_1168051000")
+
+    def test_resolve_admin_dong_rejects_unknown_or_broad_dong_and_gu(self):
+        with self.assertRaises(seoul_weather_risk.SkillError) as unknown_dong:
+            seoul_weather_risk._resolve_admin_dong("없는동")
+        self.assertEqual(unknown_dong.exception.code, "unknown_admin_dong")
+
+        for admin_dong in ("성수동", "종로"):
+            with self.subTest(admin_dong=admin_dong):
+                with self.assertRaises(seoul_weather_risk.SkillError) as broad_dong:
+                    seoul_weather_risk._resolve_admin_dong(admin_dong)
+                self.assertEqual(broad_dong.exception.code, "unknown_admin_dong")
+
+        with self.assertRaises(seoul_weather_risk.SkillError) as unknown_gu:
+            seoul_weather_risk._resolve_admin_dong("잠실본동", "없는구")
+        self.assertEqual(unknown_gu.exception.code, "unknown_gu")
+
+        with self.assertRaises(seoul_weather_risk.SkillError) as wrong_gu:
+            seoul_weather_risk._resolve_admin_dong("잠실본동", "강남구")
+        self.assertEqual(wrong_gu.exception.code, "unknown_admin_dong")
+
+    def test_load_location_mapping_rejects_invalid_reference(self):
+        with tempfile.TemporaryDirectory() as directory:
+            invalid_path = pathlib.Path(directory) / "mapping.json"
+            invalid_path.write_text(json.dumps({
+                "mapping_version": "wrong-version",
+                "locations": [],
+            }), encoding="utf-8")
+
+            with self.assertRaises(seoul_weather_risk.SkillError) as raised:
+                seoul_weather_risk._load_location_mapping(invalid_path)
+
+        self.assertEqual(raised.exception.code, "location_mapping_invalid")
+
+
 class CliTests(unittest.TestCase):
-    def test_preflight_is_secret_free_and_offline(self):
-        previous = {name: os.environ.get(name) for name in (seoul_weather_risk.API_KEY_ENV, seoul_weather_risk.API_BASE_URL_ENV)}
+    def test_preflight_is_user_secret_free_and_offline(self):
+        proxy_base_url_env = "KSKILL_PROXY_BASE_URL"
+        previous = {name: os.environ.get(name) for name in (proxy_base_url_env, "KSKILL_SEOUL_WEATHER_RISK_API_KEY")}
         self.addCleanup(lambda: [os.environ.pop(name, None) if value is None else os.environ.__setitem__(name, value) for name, value in previous.items()])
-        os.environ[seoul_weather_risk.API_KEY_ENV] = "secret"
-        os.environ[seoul_weather_risk.API_BASE_URL_ENV] = "https://api.example.test/"
+        os.environ[proxy_base_url_env] = "https://proxy.example.test/"
+        os.environ["KSKILL_SEOUL_WEATHER_RISK_API_KEY"] = "legacy-user-key-must-not-be-used"
         stdout = io.StringIO()
         with contextlib.redirect_stdout(stdout):
             code = seoul_weather_risk.run(["preflight"])
         self.assertEqual(code, 0)
         payload = json.loads(stdout.getvalue())
-        self.assertEqual(payload["mode"], "live_https")
+        self.assertEqual(payload["mode"], "hosted_proxy")
         self.assertFalse(payload["live_network"])
-        self.assertNotIn("secret", stdout.getvalue())
+        self.assertTrue(payload["proxy_base_url_configured"])
+        self.assertEqual(set(payload), {"status", "mode", "live_network", "proxy_base_url_configured"})
+        self.assertNotIn("legacy-user-key-must-not-be-used", stdout.getvalue())
 
     def test_parser_has_no_credential_or_base_url_option(self):
         parser = seoul_weather_risk._parser()
